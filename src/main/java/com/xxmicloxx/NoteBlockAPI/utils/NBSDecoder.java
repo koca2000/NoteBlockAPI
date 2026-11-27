@@ -1,5 +1,6 @@
 package com.xxmicloxx.NoteBlockAPI.utils;
 
+import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.File;
@@ -32,9 +33,9 @@ public class NBSDecoder {
 	 * @return Song object representing a Note Block Studio project
 	 */
 	public static Song parse(File songFile) {
-		try {
-			return parse(new FileInputStream(songFile), songFile);
-		} catch (FileNotFoundException e) {
+		try (InputStream inputStream = new FileInputStream(songFile)) {
+			return parse(inputStream, songFile);
+		} catch (IOException e) {
 			e.printStackTrace();
 		}
 		return null;
@@ -47,7 +48,7 @@ public class NBSDecoder {
 	 * @return Song object from the InputStream
 	 */
 	public static Song parse(InputStream inputStream) {
-		return parse(inputStream, null); // Source is unknown -> no file
+		return parse(inputStream, null);
 	}
 
 	/**
@@ -62,9 +63,9 @@ public class NBSDecoder {
 		byte biggestInstrumentIndex = -1;
 		boolean isStereo = false;
 		try {
-			DataInputStream dataInputStream = new DataInputStream(inputStream);
+			DataInputStream dataInputStream = new DataInputStream(inputStream instanceof BufferedInputStream ? inputStream : new BufferedInputStream(inputStream));
 			short length = readShort(dataInputStream);
-			int firstcustominstrument = 10; //Backward compatibility - most of songs with old structure are from 1.12
+			int firstcustominstrument = 10;
 			int firstcustominstrumentdiff;
 			int nbsversion = 0;
 			if (length == 0) {
@@ -78,40 +79,40 @@ public class NBSDecoder {
 			short songHeight = readShort(dataInputStream);
 			String title = readString(dataInputStream);
 			String author = readString(dataInputStream);
-			String originalAuthor = readString(dataInputStream); // original author
+			String originalAuthor = readString(dataInputStream);
 			String description = readString(dataInputStream);
 			float speed = readShort(dataInputStream) / 100f;
-			dataInputStream.readBoolean(); // auto-save
-			dataInputStream.readByte(); // auto-save duration
-			dataInputStream.readByte(); // x/4ths, time signature
-			readInt(dataInputStream); // minutes spent on project
-			readInt(dataInputStream); // left clicks (why?)
-			readInt(dataInputStream); // right clicks (why?)
-			readInt(dataInputStream); // blocks added
-			readInt(dataInputStream); // blocks removed
-			readString(dataInputStream); // .mid/.schematic file name
+			dataInputStream.readBoolean();
+			dataInputStream.readByte();
+			dataInputStream.readByte();
+			readInt(dataInputStream);
+			readInt(dataInputStream);
+			readInt(dataInputStream);
+			readInt(dataInputStream);
+			readInt(dataInputStream);
+			readString(dataInputStream);
 			if (nbsversion >= 4) {
-				dataInputStream.readByte(); // loop on/off
-				dataInputStream.readByte(); // max loop count
-				readShort(dataInputStream); // loop start tick
+				dataInputStream.readByte();
+				dataInputStream.readByte();
+				readShort(dataInputStream);
 			}
 			short tick = -1;
 			while (true) {
-				short jumpTicks = readShort(dataInputStream); // jumps till next tick
-				//System.out.println("Jumps to next tick: " + jumpTicks);
+				short jumpTicks = readShort(dataInputStream);
+
 				if (jumpTicks == 0) {
 					break;
 				}
 				tick += jumpTicks;
-				//System.out.println("Tick: " + tick);
+
 				short layer = -1;
 				while (true) {
-					short jumpLayers = readShort(dataInputStream); // jumps till next layer
+					short jumpLayers = readShort(dataInputStream);
 					if (jumpLayers == 0) {
 						break;
 					}
 					layer += jumpLayers;
-					//System.out.println("Layer: " + layer);
+
 					byte instrument = dataInputStream.readByte();
 
 					if (firstcustominstrumentdiff > 0 && instrument >= firstcustominstrument){
@@ -123,9 +124,9 @@ public class NBSDecoder {
 					int panning = 100;
 					short pitch = 0;
 					if (nbsversion >= 4) {
-						velocity = dataInputStream.readByte(); // note block velocity
-						panning = 200 - dataInputStream.readUnsignedByte(); // note panning, 0 is right in nbs format
-						pitch = readShort(dataInputStream); // note block pitch
+						velocity = dataInputStream.readByte();
+						panning = 200 - dataInputStream.readUnsignedByte();
+						pitch = readShort(dataInputStream);
 					}
 
 					if (panning != 100){
@@ -147,13 +148,13 @@ public class NBSDecoder {
 
 				String name = readString(dataInputStream);
 				if (nbsversion >= 4){
-					dataInputStream.readByte(); // layer lock
+					dataInputStream.readByte();
 				}
 
 				byte volume = dataInputStream.readByte();
 				int panning = 100;
 				if (nbsversion >= 2){
-					panning = 200 - dataInputStream.readUnsignedByte(); // layer stereo, 0 is right in nbs format
+					panning = 200 - dataInputStream.readUnsignedByte();
 				}
 
                 if (panning != 100){
@@ -166,15 +167,15 @@ public class NBSDecoder {
 					layer.setPanning(panning);
 				}
 			}
-			//count of custom instruments
+
 			byte customAmnt = dataInputStream.readByte();
 			CustomInstrument[] customInstrumentsArray = new CustomInstrument[customAmnt];
 
 			for (int index = 0; index < customAmnt; index++) {
 				customInstrumentsArray[index] = new CustomInstrument((byte) index, 
 						readString(dataInputStream), readString(dataInputStream));
-				dataInputStream.readByte();//pitch
-				dataInputStream.readByte();//key
+				dataInputStream.readByte();
+				dataInputStream.readByte();
 			}
 
 			if (firstcustominstrumentdiff < 0){
